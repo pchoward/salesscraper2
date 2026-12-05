@@ -779,3 +779,30 @@ Brand stays first, as it is today. Open/closed state and counts are unchanged.
 **Keep:** URL parameters, `localStorage` keys and the saved-view format. Skate's search behaviour and results are unchanged.
 
 **Tests** (in the `ci/` pattern, from a small fixture): each example above becomes its filter and chip; removing the chip widens the results; an ambiguous number stays as words; a bare "m" doesn't pick a size.
+
+## 38. Instant preview while typing (owner, 2026-12-05)
+**Why:** the owner wants search to feel premium on a phone. The best matches should appear, with photo and price, as you type, from every sport, before pressing Enter. The owner chose **option A**: photos in a separate file fetched only when a preview shows, so the first search stays light.
+
+**Data (Claude's PR, done):**
+- `navigation/cards-<sport>.json`: `{"<row id>": ["<store page url>", "<photo url>"]}`, the same ids as `navigation/search-<sport>.json` rows (task 35). Photo may be `""`.
+- The homepage config's `searchCards` maps sport → versioned URL.
+- Search rows now also carry `score`, the deal score (0–100).
+- Sizes, gzipped: Skate ~85 KB, Ski ~186 KB, Snowboard ~102 KB, MTB ~317 KB, BMX ~45 KB. Fetch a sport's cards only when one of its deals is about to show in the preview, and cache them for the visit.
+
+**Wanted:**
+1. **Dropdown:** under the search box, after ~250 ms without typing and once the query has 2+ characters, show the **top 5 matches across all sports**. Each one shows: photo, name (2 lines max), store, "↓ N%", price, and a small sport tag when it's from another sport. The current sport's results come from its own index; others from task 35's indexes.
+2. **Ranking:**
+   - Order by search relevance (`SkateSearch.search` hit score, plus `preferred` first, as the page's Best match does).
+   - Among close matches, put the better deal first: blend in `score` (e.g. relevance × (1 + score/200)).
+   - Apply the query's typed filters (task 37) the same way as the counts.
+3. **Tapping:** a card opens the store page in a new tab (`rel="noopener"`), like the sport pages' cards. Enter, or "See all N results", runs the normal search. Arrow keys and Escape work; tapping outside closes it.
+4. **Empty:** no matches anywhere → no dropdown; the zero-result path (task 36) handles it.
+5. **Phone:** the dropdown fits 390 px, doesn't cover the search box, and the page doesn't jump. Photos lazy-load, with the existing placeholder on error.
+
+**Keep:** URL parameters, `localStorage` keys and the saved-view format. The existing suggestions dropdown (`aria-label="Search suggestions"`) can be merged into this one rather than stacked. Filters stay fully visible (owner, 2026-11-29).
+
+**Tests** (in the `ci/` pattern, with fixture index and card files):
+- **Top 5:** order across two sports, with the better deal first among equal matches.
+- **Loading:** a sport's cards load once, and only when needed.
+- **Keys and taps:** arrow keys and Enter work; tapping opens the store link.
+- **Empty and phone:** no dropdown when there are no matches; it fits at 390 px.

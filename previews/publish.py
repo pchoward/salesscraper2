@@ -109,6 +109,7 @@ def publish(output=SOURCE, catalogs=None):
             page = output / sport['catalog']
             pages[sport['id']] = str(page if page.is_file() else SOURCE / sport['catalog'])
     config['searchIndexes'] = search_index.publish(output, pages)
+    config['searchCards'] = search_index.publish_cards(output, pages)  # the search preview's photos
     # Top deals across every sport (owner, 2026-12-05), for the tab after BMX.
     import top_deals
     config['topDealsURL'] = top_deals.publish(output, SOURCE)

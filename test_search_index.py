@@ -88,6 +88,23 @@ class SearchIndexTests(unittest.TestCase):
         self.assertEqual(rows["9"]["values"], "bmx_lens=Mirror (tinted)|bmx_fit=Youth|bmx_psize=M")
         self.assertEqual(rows["10"]["truckNatives"], "independent:159 independent:149")
 
+    def test_preview_cards_link_each_row_to_its_store_page_and_photo(self):
+        # Option A (owner, 2026-12-05): photos in their own file, fetched only for a preview.
+        pool = ('<script type="text/html" id="cardPool">'
+                '<article class="deal-card" data-id="7" data-url="https://bikemart.example/bluebird?a=1&amp;b=2" '
+                'data-soldout="0"><a href="#"><img class="hero" src="https://cdn.example/chain.jpg" alt=""></a></article>'
+                '<article class="deal-card" data-id="8" data-url="https://shop.example/tires"><p>no photo</p></article>'
+                '</script>')
+        Path(self.page).write_text(PAGE.replace("</body>", pool + "</body>"), encoding="utf-8")
+        cards = search_index.cards_of(self.page)
+        self.assertEqual(cards["7"], ["https://bikemart.example/bluebird?a=1&b=2", "https://cdn.example/chain.jpg"])
+        self.assertEqual(cards["8"], ["https://shop.example/tires", ""])
+        os.makedirs(os.path.join(self.folder, "navigation"), exist_ok=True)
+        urls = search_index.publish_cards(self.folder, {"bmx": self.page})
+        self.assertTrue(urls["bmx"].startswith("navigation/cards-bmx.json?v="))
+        rows = {row["id"]: row for row in search_index.rows_of(self.page)}
+        self.assertEqual(set(cards) <= set(rows), True)
+
     def test_a_big_page_still_gives_every_deal_its_spec_words(self):
         # Read in pieces, the parser never passed on the catalog: no deal had
         # spec words, so "158 snowboard" found nothing (2026-12-05).

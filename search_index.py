@@ -29,7 +29,7 @@ from html.parser import HTMLParser
 # "40% off"). A truck's native sizes ("independent:159") stand in for its
 # offers, for "indy 159".
 FIELDS = ("id", "name", "brand", "part", "store", "shape", "duros", "size", "diameters", "widths",
-          "price", "original", "discount")
+          "price", "original", "discount", "score")  # score: the deal score, for ranking previews
 
 
 def _camel(attribute):
@@ -259,6 +259,44 @@ def fields_of(page_path):
         text = handle.read()
     match = re.search(r'<script type="application/json" id="technicalCatalog">(.*?)</script>', text, re.S)
     return spec_fields(match.group(1)) if match else []
+
+
+_CARD = re.compile(r'<article class="deal-card"[^>]*?\bdata-id="(\d+)"[^>]*?\bdata-url="([^"]*)"(.*?)</article>', re.S)
+_HERO = re.compile(r'<img class="hero" src="([^"]+)"')
+
+
+def cards_of(page_path):
+    """{row id: [store link, photo]} from a built page's card template, for the
+    search preview (owner, 2026-12-05: option A, a separate file fetched only
+    when a preview shows; the search file stays light)."""
+    import html as html_lib
+    with open(page_path, encoding="utf-8") as handle:
+        text = handle.read()
+    start = text.find('id="cardPool"')
+    pool = text[start:text.find("</script>", start)] if start >= 0 else ""
+    cards = {}
+    for match in _CARD.finditer(pool):
+        photo = _HERO.search(match.group(3))
+        cards[match.group(1)] = [html_lib.unescape(match.group(2)), html_lib.unescape(photo.group(1)) if photo else ""]
+    return cards
+
+
+def publish_cards(output, pages):
+    """Write navigation/cards-<sport>.json for each {sport id: page path};
+    returns {sport id: versioned URL}."""
+    urls = {}
+    for sport_id, page in pages.items():
+        if not page or not os.path.isfile(page):
+            continue
+        payload = json.dumps(cards_of(page), ensure_ascii=False, separators=(",", ":")) + "\n"
+        relative = f"navigation/cards-{sport_id}.json"
+        target = os.path.join(str(output), relative)
+        if os.path.islink(target):
+            raise ValueError("Public assets must not be symlinks")
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        urls[sport_id] = relative + "?v=" + hashlib.sha256(payload.encode()).hexdigest()[:12]
+    return urls
 
 
 def publish(output, pages):
